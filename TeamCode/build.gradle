@@ -26,4 +26,5 @@ android {
 
 dependencies {
     implementation project(':FtcRobotController')
+    implementation(files("lib/pathfinding-0.1.0.jar"))
 }

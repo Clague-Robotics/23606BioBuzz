@@ -37,7 +37,7 @@ public class LaunchController {
 
         // Motor power settings
         public float kickingSpeedOn = 1.0f;
-        public float intakingSpeedOn = 0.5f;
+        public float intakingSpeedOn = 1.0f;
 
         public float kickingSpeedOff = 0.0f;
         public float intakingSpeedOff = 0.0f;

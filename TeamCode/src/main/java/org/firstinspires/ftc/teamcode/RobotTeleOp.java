@@ -98,7 +98,7 @@ public class RobotTeleOp extends OpMode {
     public void loop() {
         // Servo
         servoDown = gamepad2.yWasReleased() ? !servoDown : servoDown;
-        flowerServo.setPosition(servoDown ? 0.25 : 1);
+        flowerServo.setPosition(servoDown ? 0.25 : 0.8);
         // A try catch statement so that any error made won't end the OpMode.
         try {
             // Switch bot movement mode

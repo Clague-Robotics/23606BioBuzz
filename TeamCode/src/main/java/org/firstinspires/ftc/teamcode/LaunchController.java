@@ -7,6 +7,8 @@ import com.qualcomm.robotcore.hardware.HardwareMap;
 
 import org.firstinspires.ftc.robotcore.external.Telemetry;
 
+import java.util.Map;
+
 public class LaunchController {
     private DcMotorEx intake;
     private DcMotorEx kicker;
@@ -27,8 +29,20 @@ public class LaunchController {
         public int changeRpmValue = 50;
         // Motor and target specs (goBILDA 5203 6000 RPM)
         public double ticksPerRevolution = 28.0;
+
+        // Default value
         public double targetLaunchRPM = 2_400.0;
 
+        // This is the math to figure out distance
+        // rise over run
+        // MM and RPM
+        public double launchDistance1 = 2_000;
+        public double launchRPM1 = 2_400;
+        public double launchDistance2 = 2_500;
+        public double launchRPM2 = 2_500;
+        public double maxRPM = 2_750;
+        public double lowPointOfNoLaunch = 1_800; // The distance where it can't launch no more :(
+        public double highPointOfNoLaunch = 4_000;
         // PIDF gains for velocity control
         public double kP = 13.0;
         public double kI = 0.5;
@@ -102,6 +116,25 @@ public class LaunchController {
         );
     }
 
+    /** Sets the launcher target RPM for a shot at the given distance. */
+    public void updateGoalRPM(double distanceMM) {
+        // "Rise over run" between the two calibration points (MM and RPM).
+        double distanceSpan = launchConfig.launchDistance2 - launchConfig.launchDistance1;
+        double rpmSpan = launchConfig.launchRPM2 - launchConfig.launchRPM1;
+        double rpmPerMM = distanceSpan == 0 ? 0 : rpmSpan / distanceSpan;
+
+        // Outside [low, high] the shot can't be made; hold the nearest edge speed.
+        double goalDistance = Math.max(launchConfig.lowPointOfNoLaunch,
+                Math.min(distanceMM, launchConfig.highPointOfNoLaunch));
+
+        double goalRPM = launchConfig.launchRPM1
+                + (goalDistance - launchConfig.launchDistance1) * rpmPerMM;
+
+        // Never command above the motor's safe max or below a stop.
+        goalRPM = Math.max(0, Math.min(goalRPM, launchConfig.maxRPM));
+
+        aimTPS = rpmToTicksPerSecond(goalRPM);
+    }
     public void updateValues(
             boolean isIntaking,
             boolean isKicking,

@@ -26,6 +26,13 @@ import org.firstinspires.ftc.teamcode.pedro.Constants;
  * The {@code Mecanum} mixer normalizes the final wheel powers, so the robot
  * slows down naturally as the error shrinks.
  *
+ * {@link #goTo} has a pickiness switch: picky (the default) is the exact arrival
+ * described above; unpicky ({@code picky = false}) ends the move on the FIRST
+ * tick the bot gets within {@link Config#waypointToleranceMm} of the target,
+ * heading unchecked. {@link #followPath} drives a list of waypoints unpicky
+ * except the last, so the bot cuts through the bends and stops exactly only at
+ * the path's end.
+ *
  * All positions are in MILLIMETERS in the {@link Position Moveatron2k frame}: (0, 0,
  * heading 0) is where the bot sat at OpMode init, so targets are always relative
  * to where you started. Headings are in DEGREES, CCW-positive, 0 = the direction
@@ -77,6 +84,12 @@ public class Moveatron2k {
         public double maxHeadingPower = 0.5;
         /** Target counts as reached within this distance (mm). */
         public double positionToleranceMm = 10.0;
+        /** Unpicky moves ({@code picky = false} on {@link #goTo}, all
+         *  {@link #followPath} waypoints but the last) count as reached within
+         *  this distance (mm), heading unchecked — the bot rolls on as soon as
+         *  it enters the disc; the exact {@link #positionToleranceMm} still
+         *  governs picky moves and every path's final point. */
+        public double waypointToleranceMm = 75.0;
         /** Target counts as reached within this heading error (deg). */
         public double headingToleranceDeg = 10.0;
         /** Approach-shaping exponent inside the slowdown bands: the command
@@ -162,6 +175,13 @@ public class Moveatron2k {
     private boolean hasTarget = false;
     private boolean busy = false;
 
+    // Path-following state. picky = the exact-arrival move; !picky ends on the
+    // first tick within waypointToleranceMm (heading unchecked). followPath
+    // drives every waypoint but the last with !picky, the last picky.
+    private java.util.List<Position> path = null;
+    private int pathIndex = 0;
+    private boolean picky = true;
+
     // Last tick's errors, for telemetry/debug.
     private double forwardError, strafeError, headingError, distanceError;
 
@@ -191,9 +211,21 @@ public class Moveatron2k {
     /** Target position (mm) and final heading (deg, CCW-positive, 0 = the Moveatron2k
      *  frame's x-axis: the direction faced at init, or after setPosition). */
     public void goTo(double xMm, double yMm, double headingDeg) {
+        goTo(xMm, yMm, headingDeg, true);
+    }
+
+    /** Picky pick: the bot must end inside {@link Config#positionToleranceMm} of
+     *  the target AND inside {@link Config#headingToleranceDeg} of the heading.
+     *  Unpicky: the move ends on the FIRST tick within
+     *  {@link Config#waypointToleranceMm} of the target, heading unchecked —
+     *  "good enough" arrivals (pass-through points, anywhere-in-the-zone stops). */
+    public void goTo(double xMm, double yMm, double headingDeg, boolean picky) {
         targetX = xMm;
         targetY = yMm;
         targetHeading = Math.toRadians(headingDeg);
+        path = null;
+        pathIndex = 0;
+        this.picky = picky;
         hasTarget = true;
         busy = true;
     }
@@ -201,6 +233,45 @@ public class Moveatron2k {
     /** Same as {@link #goTo(double, double, double)}. */
     public void goTo(Position target) {
         goTo(target.xMm, target.yMm, target.headingDeg);
+    }
+
+    /** Same as {@link #goTo(double, double, double, boolean)}. */
+    public void goTo(Position target, boolean picky) {
+        goTo(target.xMm, target.yMm, target.headingDeg, picky);
+    }
+
+    /** Drives the waypoints in order: each pass-through point is unpicky — the
+     *  bot moves on from the first tick it gets within
+     *  {@link Config#waypointToleranceMm} of it, heading unchecked — and the
+     *  FINAL point always uses the exact picky arrival (both tolerances).
+     *  Intermediate headings are not checked for arrival, but the turn channel
+     *  still steers toward each waypoint's heading mid-move, so set them to the
+     *  segment tangent for clean bends. Equivalent to calling
+     *  {@code goTo(point, false)} per pass-through point and
+     *  {@code goTo(last, true)} at the end, but with no pause between moves
+     *  (the handoff tick issues no new drive command; the bend is rolled through).
+     *
+     * @param path the Moveatron2k-frame waypoints, mm/deg; must not be empty
+     *  or contain nulls
+     */
+    public void followPath(java.util.List<Position> path) {
+        if (path == null || path.isEmpty()) {
+            throw new IllegalArgumentException("path must not be null or empty");
+        }
+        for (int i = 0; i < path.size(); i++) {
+            if (path.get(i) == null) {
+                throw new IllegalArgumentException("path[" + i + "] is null");
+            }
+        }
+        this.path = new java.util.ArrayList<Position>(path);
+        pathIndex = 0;
+        picky = this.path.size() == 1; // single-point path = picky at once
+        Position first = this.path.get(0);
+        targetX = first.xMm;
+        targetY = first.yMm;
+        targetHeading = Math.toRadians(first.headingDeg);
+        hasTarget = true;
+        busy = true;
     }
 
     /**
@@ -248,6 +319,9 @@ public class Moveatron2k {
     public void cancel() {
         hasTarget = false;
         busy = false;
+        path = null;
+        pathIndex = 0;
+        picky = true;
         drivetrain.applyDrive(DrivePowers.zero());
     }
 
@@ -384,8 +458,24 @@ public class Moveatron2k {
         strafeError = -worldErrX * sin + worldErrY * cos;
         headingError = Angle.normalizeSigned(targetHeading - heading);
 
-        if (distanceError <= config.positionToleranceMm
-                && Math.abs(headingError) <= Math.toRadians(config.headingToleranceDeg)) {
+        boolean positionReached = distanceError <= (picky
+                ? config.positionToleranceMm
+                : config.waypointToleranceMm);
+        boolean headingReached = Math.abs(headingError) <= Math.toRadians(config.headingToleranceDeg);
+        if (positionReached && (picky ? headingReached : true)) {
+            if (!picky && path != null && pathIndex < path.size() - 1) {
+                // Pass-through waypoint hit: switch to the next one immediately.
+                // No new command this tick — the drivetrain keeps its previous
+                // output until the next tick's fresh (next-segment) command, so
+                // the bot rolls through the bend without stopping.
+                pathIndex++;
+                picky = pathIndex == path.size() - 1; // last leg arrives exact again
+                Position next = path.get(pathIndex);
+                targetX = next.xMm;
+                targetY = next.yMm;
+                targetHeading = Math.toRadians(next.headingDeg);
+                return;
+            }
             busy = false;
             drivetrain.applyDrive(DrivePowers.zero());
             return;

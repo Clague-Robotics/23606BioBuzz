@@ -23,6 +23,8 @@ public class LaunchController {
     private boolean smartLaunch = false;
 
     private double aimTPS = 0;
+    // Consecutive ticks within tolerance; the gate for firing the kicker in smart launch
+    private int onTargetTicks = 0;
     final LaunchConfig launchConfig;
 
     public static class LaunchConfig {
@@ -31,23 +33,31 @@ public class LaunchController {
         public double ticksPerRevolution = 28.0;
 
         // Default value
-        public double targetLaunchRPM = 2_400.0;
+        public double targetLaunchRPM = 2_300.0;
+
+        // Straight-line distance (MM, see Moveatron2k.Position.getDistance) from
+        // (1400, 1040) to each launch target, consumed by updateGoalRPM().
+        public double launchGoalDistance1 = 890.5;  // to (1430, 150)
+        public double launchGoalDistance2 = 1136.0; // to (834, 55)
 
         // This is the math to figure out distance
         // rise over run
         // MM and RPM
         public double launchDistance1 = 2_000;
-        public double launchRPM1 = 2_400;
+        public double launchRPM1 = 2_2750;
         public double launchDistance2 = 2_500;
-        public double launchRPM2 = 2_500;
+        public double launchRPM2 = 2_315;
         public double maxRPM = 2_750;
+        // Ticks the launcher must hold the target RPM for before smart launch fires the kicker
+        public int smartLaunchConsecutiveTicks = 5;
+        public double smartLaunchToleranceTPS = 20.0;
         public double lowPointOfNoLaunch = 1_800; // The distance where it can't launch no more :(
         public double highPointOfNoLaunch = 4_000;
         // PIDF gains for velocity control
         public double kP = 13.0;
         public double kI = 0.5;
-        public double kD = 0.0;
-        public double kF = 12.0;
+        public double kD = 0.7;
+        public double kF = 11.2;
 
         // Motor power settings
         public float kickingSpeedOn = 1.0f;
@@ -217,10 +227,19 @@ public class LaunchController {
         intake.setPower(intakePower);
 
         if (smartLaunch) {
-            if (isAtTargetSpeed(50)) {
+            if (!isLaunching) isLaunching = true;
+            if (isAtTargetSpeed(launchConfig.smartLaunchToleranceTPS)) {
+                onTargetTicks++;
+            } else {
+                onTargetTicks = 0;
+            }
+            if (onTargetTicks >= launchConfig.smartLaunchConsecutiveTicks) {
                 kicker.setPower(launchConfig.kickingSpeedOn);
+                intake.setPower(launchConfig.intakingSpeedOn);
             } else {
                 kicker.setPower(launchConfig.kickingSpeedOff);
+                intake.setPower(launchConfig.intakingSpeedOff);
+                kicker.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
             }
         } else {
             float kickerPower = isKicking
@@ -230,6 +249,9 @@ public class LaunchController {
                 kickerPower = launchConfig.kickingSpeedReverse;
             }
             kicker.setPower(kickerPower);
+            if (kickerPower == 0) {
+                kicker.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
+            }
         }
 
         if (isLaunching) {

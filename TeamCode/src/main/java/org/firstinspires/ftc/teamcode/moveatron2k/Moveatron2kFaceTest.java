@@ -39,7 +39,7 @@ public class Moveatron2kFaceTest extends OpMode {
             focus = new Moveatron2k.Position(0, 0, 0);
         }
 
-        moveatron.manual(Moveatron2k.MoveType.FieldCentric, forward, strafe, focus, telemetry);
+        moveatron.manual(Moveatron2k.MoveType.FieldCentric, forward, strafe, focus);
 
         Moveatron2k.Position pose = moveatron.getPosition();
         double aimErrorDeg = Math.toDegrees(Angle.normalizeSigned(

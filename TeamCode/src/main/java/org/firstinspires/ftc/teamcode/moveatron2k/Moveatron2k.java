@@ -148,6 +148,12 @@ public class Moveatron2k {
     /** A pose in the Moveatron2k frame: position in MM, heading in DEGREES CCW
      *  (0 = the frame's x-axis). Immutable. */
     public static class Position {
+        public static double getDistance(Position pos1, Position pos2) {
+            double a = pos1.xMm - pos2.xMm;
+            double b = pos1.yMm - pos2.yMm;
+            double distance = Math.sqrt(a * a + b * b);
+            return distance;
+        }
         public final double xMm;
         public final double yMm;
         public final double headingDeg;
@@ -398,7 +404,10 @@ public class Moveatron2k {
      * @param strafe   left power
      * @param focus    the Moveatron2k-frame point (mm) the bot keeps facing
      */
-    public void manual(MoveType moveType, double forward, double strafe, Position focus, Telemetry telemetry) {
+    public void manual(MoveType moveType, double forward, double strafe, Position focus) {
+        manual (moveType, forward, strafe, focus, false);
+    }
+    public void manual(MoveType moveType, double forward, double strafe, Position focus, boolean flip) {
         if (busy) {
             return;
         }
@@ -411,11 +420,16 @@ public class Moveatron2k {
                 double sin = Math.sin(headingRad);
                 double bodyForward = forward * cos + strafe * sin;
                 double bodyStrafe = -forward * sin + strafe * cos;
-                // Bearing from the bot's spot to the focus point minus the current
-                // heading, CCW-positive; rest inside the aim band, the shared
+                // Bearing from the bot's spot toward the focus point, mirrored
+                // through the bot when flip is set (aim the BACK at the point:
+                // bearing + 180°, CCW-positive; wrap seam handled by the
+                // normalize below). Translation sticks untouched.
+                double pointBearing = Math.atan2(focus.yMm - here.yMm, focus.xMm - here.xMm)
+                        + (flip ? Math.PI : 0.0);
+                // Bearing (mirrored or not) minus the current heading,
+                // CCW-positive; rest inside the aim band, the shared
                 // closed-loop turn command outside it.
-                double aimError = Angle.normalizeSigned(
-                        Math.atan2(focus.yMm - here.yMm, focus.xMm - here.xMm) - headingRad);
+                double aimError = Angle.normalizeSigned(pointBearing - headingRad);
                 double turn = Math.abs(aimError) <= Math.toRadians(config.aimToleranceDeg)
                         ? 0.0
                         : turnCommand(aimError);

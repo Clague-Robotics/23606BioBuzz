@@ -2,37 +2,33 @@ package org.firstinspires.ftc.teamcode;
 
 import com.pedropathing.api.Paths;
 import com.pedropathing.api.PoseFactory;
-import com.pedropathing.follower.Follower;
 import com.pedropathing.math.Pose;
 import com.pedropathing.paths.Path;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 
-import org.firstinspires.ftc.teamcode.pedro.Constants;
+import org.firstinspires.ftc.teamcode.moveatron2k.Moveatron2k;
 
 @Autonomous(name = "Before Hive Auton (15 second pre-wait)", preselectTeleOp = "23606 BioBuzz TeleOp")
 public class BeforeHiveAutonWait15seconds extends LinearOpMode {
 
-    private final PoseFactory poseFactory = PoseFactory.degrees();
-
-    private final Pose start = poseFactory.of(86.75, 133.75, 270);
-    private final Pose path1 = poseFactory.of(-31.75, 45.75, 180);
-    private final Pose path1Control1 = poseFactory.of(110.75, 127.75, 0);
-
-    public Path path1() {
-        return Paths.curve(start, path1Control1, path1).linear(start, path1);
-    }
+    // ================== AUTON TUNING ==================
+    /** How many balls (PIDF drops) to fire before anything else happens. */
+    private static final int BALLS_TO_LAUNCH = 4;
+    /** Dead time at the start of the match. */
+    private static final long PRE_WAIT_MS = 15_000;
+    /** Extra warm-up time after spinning up the launch motor, before the volley. */
+    private static final long WARM_UP_MS = 5_000;
 
     public void runOpMode() {
-        Follower follower = Constants.create(hardwareMap);
-        follower.setPose(start);
         LaunchController.LaunchConfig config = new LaunchController.LaunchConfig();
         config.targetLaunchRPM = 2_400;
         LaunchController controller = new LaunchController(hardwareMap, config);
+        Moveatron2k moveatron = new Moveatron2k(hardwareMap);
 
         waitForStart();
 
-        sleep(15000);
+        sleep(PRE_WAIT_MS);
 
         // Warm up launch motors
         controller.updateValues(false, false, true);
@@ -41,17 +37,33 @@ public class BeforeHiveAutonWait15seconds extends LinearOpMode {
         telemetry.addData("Status", "Warming Up Launch Motors");
         telemetry.update();
 
-        sleep(5000);
+        sleep(WARM_UP_MS);
 
-        // Launch
-        controller.updateValues(true, true, true);
+        // Smart launch: the kicker automatically fires once the PIDF has settled
+        // on target speed; every idle->firing kicker edge counts as one ball.
+        controller.updateInput(false, false, false, false, false, false, false, true);
+
+        while (opModeIsActive() && !controller.hasLaunchedBalls(BALLS_TO_LAUNCH)) {
+            controller.tick();
+
+            telemetry.addData("Status", "Launching... ");
+            telemetry.addData("Balls launched", "%d / %d",
+                    controller.getTimesPidfDrop(), BALLS_TO_LAUNCH);
+            telemetry.update();
+        }
+
+        // All balls away; stop the launcher, kicker, and intake.
+        controller.updateValues(false, false, false);
         controller.tick();
 
-        telemetry.addData("Status", "Launching... ");
+        telemetry.addData("Status", "Launched %d balls", controller.getTimesPidfDrop());
         telemetry.update();
 
-        sleep(5000);
-
+        telemetry.addLine("going to point 4");
+        telemetry.update();
+        moveatron.goTo(new Moveatron2k.Position(-1000, 1350, 0), true);
+        moveatron.tick();
+        while (opModeIsActive() && moveatron.isBusy()) {moveatron.tick();};
 
         telemetry.addData("Status", "Finished!");
         telemetry.update();

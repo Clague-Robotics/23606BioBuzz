@@ -21,7 +21,8 @@ public class BeforeHiveAuton extends LinearOpMode {
         LaunchController.LaunchConfig config = new LaunchController.LaunchConfig();
         LaunchController controller = new LaunchController(hardwareMap, config);
         Moveatron2k moveatron = new Moveatron2k(hardwareMap);
-        moveatron.setPosition(new Moveatron2k.Position(0, 0, 0));
+        PublicValues.position = new Moveatron2k.Position(0, 0, 0);
+        moveatron.setPosition(PublicValues.position);
 
 
         waitForStart();
@@ -68,12 +69,13 @@ public class BeforeHiveAuton extends LinearOpMode {
 
         telemetry.addLine("going to point 4");
         telemetry.update();
-        moveatron.goTo(new Moveatron2k.Position(-2850, -1350, 0), true);
+        moveatron.goTo(new Moveatron2k.Position(-2750, -1350, 0), true);
         moveatron.tick();
         while (opModeIsActive() && moveatron.isBusy()) {moveatron.tick();};
 
         telemetry.addData("Status", "Finished!");
         telemetry.update();
         sleep(200);
+        PublicValues.position = new Moveatron2k.Position(2750, 0, 270);
     }
 }

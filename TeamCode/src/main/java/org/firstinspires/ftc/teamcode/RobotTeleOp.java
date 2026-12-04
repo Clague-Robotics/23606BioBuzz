@@ -85,16 +85,23 @@ public class RobotTeleOp extends OpMode {
         driveType = DriveType.FIELD_ORIENTED;
         flowerServo = hardwareMap.get(Servo.class, "ServoFlower");
         moveatron = new Moveatron2k(hardwareMap);
+        moveatron.setPosition(PublicValues.position);
+        PublicValues.position = new Moveatron2k.Position(0, 0, 0);
     }
 
     @Override
     public void loop() {
         // Servo
         servoDown = gamepad2.yWasReleased() ? !servoDown : servoDown;
-        flowerServo.setPosition(servoDown ? 0.25 : 0.8);
+        telemetry.addData("Flower Servo Position", flowerServo.getPosition());
+        flowerServo.setPosition(servoDown ? 0.6 : 1);
 
         // A try catch statement so that any error made won't end the OpMode.
         try {
+            // Update rotation
+            if (gamepad1.start) {
+                moveatron.setPosition(moveatron.getPosition().xMm, moveatron.getPosition().yMm, 0);
+            }
             // Face Point mode
             updateFocusPoint();
             facePointMode = gamepad1.rightStickButtonWasPressed() ? !facePointMode : facePointMode;
@@ -121,13 +128,17 @@ public class RobotTeleOp extends OpMode {
             }
 
             // Launch + intake
+            if (gamepad2.left_stick_y < 0) automaticLaunchStrength = true;
+            if (gamepad2.left_stick_y > 0) automaticLaunchStrength = false;
             if (automaticLaunchStrength) {
+                telemetry.addData("Auto-Update Launch Speed", false);
                 Moveatron2k.Position currentPos = moveatron.getPosition();
                 launchController.updateGoalRPM(Moveatron2k.Position.getDistance(currentPos, focusPoint));
+            } else {
+                telemetry.addData("Auto-Update Launch Speed", true);
             }
 
-            if (gamepad2.y) automaticLaunchStrength = !automaticLaunchStrength;
-            launchController.updateInput(gamepad2.right_trigger > 0.5, gamepad2.left_trigger > 0.5, gamepad2.xWasPressed(), gamepad1.right_bumper, gamepad1.left_bumper, gamepad2.dpadUpWasReleased(), gamepad2.dpadDownWasReleased(), gamepad2.a);
+            launchController.updateInput(gamepad2.right_trigger > 0.5, gamepad2.left_trigger > 0.5, gamepad2.xWasPressed(), gamepad2.b, gamepad2.b, gamepad2.dpadUpWasReleased(), gamepad2.dpadDownWasReleased(), gamepad2.a);
             launchController.debugPrint(telemetry);
             launchController.tick();
 

@@ -43,9 +43,9 @@ public class LaunchController {
         // rise over run
         // MM and RPM
         public double launchDistance1 = 890;
-        public double launchRPM1 = 2_275.0;
+        public double launchRPM1 = 2_225.0;
         public double launchDistance2 = 1136;
-        public double launchRPM2 = 2_305;
+        public double launchRPM2 = 2_285;
         public double maxRPM = 2_750;
         // Ticks the launcher must hold the target RPM for before smart launch fires the kicker
         public int smartLaunchConsecutiveTicks = 50;

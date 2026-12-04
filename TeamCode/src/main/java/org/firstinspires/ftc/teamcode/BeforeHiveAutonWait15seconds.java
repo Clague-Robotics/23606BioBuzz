@@ -16,34 +16,35 @@ public class BeforeHiveAutonWait15seconds extends LinearOpMode {
     /** How many balls (PIDF drops) to fire before anything else happens. */
     private static final int BALLS_TO_LAUNCH = 4;
     /** Dead time at the start of the match. */
-    private static final long PRE_WAIT_MS = 15_000;
+    private static final long PRE_WAIT_MS = 10_000;
     /** Extra warm-up time after spinning up the launch motor, before the volley. */
     private static final long WARM_UP_MS = 5_000;
 
     public void runOpMode() {
         LaunchController.LaunchConfig config = new LaunchController.LaunchConfig();
-        config.targetLaunchRPM = 2_400;
+        config.targetLaunchRPM = 2_300;
         LaunchController controller = new LaunchController(hardwareMap, config);
         Moveatron2k moveatron = new Moveatron2k(hardwareMap);
 
         waitForStart();
 
-        sleep(PRE_WAIT_MS);
-
         // Warm up launch motors
         controller.updateValues(false, false, true);
         controller.tick();
 
+        sleep(PRE_WAIT_MS);
+
         telemetry.addData("Status", "Warming Up Launch Motors");
         telemetry.update();
 
+        controller.updateValues(false, false, true);
         sleep(WARM_UP_MS);
 
         // Smart launch: the kicker automatically fires once the PIDF has settled
         // on target speed; every idle->firing kicker edge counts as one ball.
         controller.updateInput(false, false, false, false, false, false, false, true);
 
-        while (opModeIsActive() && !controller.hasLaunchedBalls(BALLS_TO_LAUNCH)) {
+        while (opModeIsActive() && controller.getTimesPidfDrop() <= BALLS_TO_LAUNCH) {
             controller.tick();
 
             telemetry.addData("Status", "Launching... ");
@@ -67,6 +68,6 @@ public class BeforeHiveAutonWait15seconds extends LinearOpMode {
 
         telemetry.addData("Status", "Finished!");
         telemetry.update();
-        sleep(200);
+        PublicValues.position = new Moveatron2k.Position(2300, 0, 90);
     }
 }
